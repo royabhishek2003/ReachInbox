@@ -1,0 +1,68 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EmailStatus {
+  SCHEDULED
+  SENDING
+  SENT
+  RETRYING
+  FAILED
+  UNKNOWN // For crash recovery — SMTP may or may not have accepted
+}
+
+enum EmailPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  googleId  String   @unique
+  email     String   @unique
+  name      String
+  picture   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  emails    Email[]
+
+  @@map("users")
+}
+
+model Email {
+  id            String        @id @default(uuid()) @db.Uuid
+  userId        String?       @db.Uuid
+  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  to            String
+  subject       String
+  html          String
+  priority      EmailPriority
+  scheduledAt   DateTime? // null = send immediately
+  status        EmailStatus   @default(SCHEDULED)
+  smtpSender    String? // Name of the round-robin sender used
+  attemptCount  Int           @default(0)
+  providerMsgId String? // SMTP messageId from Nodemailer
+  errorDetails  String? // Last error message
+  bullmqJobId   String? // BullMQ job ID for reconciliation
+  createdAt     DateTime      @default(now())
+  sentAt        DateTime?
+  updatedAt     DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([to])
+  @@index([priority])
+  @@index([scheduledAt])
+  @@index([createdAt])
+  @@map("emails")
+}
