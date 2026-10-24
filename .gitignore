@@ -59,6 +59,4 @@ out/
 **/.wrangler/
 
 
-# Docker compose
-docker-compose.yml
 clean-builds.sh
