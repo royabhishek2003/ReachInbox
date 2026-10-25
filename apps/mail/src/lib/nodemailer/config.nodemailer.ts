@@ -19,7 +19,34 @@ export interface TransporterEntry {
 function parseSmtpAccounts(): TransporterEntry[] {
   const accounts: TransporterEntry[] = [];
 
-  // 1. Try reading SMTP_ACCOUNTS JSON if present
+  // 1. If explicit custom SMTP host is provided (e.g. Brevo or Gmail), prioritize it
+  if (process.env.SMTP_HOST && process.env.SMTP_HOST !== "smtp.ethereal.email") {
+    const host = process.env.SMTP_HOST;
+    const port = Number(process.env.SMTP_PORT || 465);
+    const secure = process.env.SMTP_SECURE === "true" || port === 465;
+    const user = process.env.SMTP_USER || "";
+    const pass = process.env.SMTP_PASS || "";
+    const from = process.env.SENDER_MAIL || `"ReachInbox" <${user}>`;
+
+    const customTransporter = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      auth: { user, pass },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+    });
+
+    accounts.push({
+      name: "Primary SMTP Sender",
+      from,
+      transporter: customTransporter,
+    });
+    return accounts;
+  }
+
+  // 2. Try reading SMTP_ACCOUNTS JSON if present
   if (process.env.SMTP_ACCOUNTS) {
     try {
       const parsed = JSON.parse(process.env.SMTP_ACCOUNTS) as SmtpSenderAccount[];
@@ -41,6 +68,9 @@ function parseSmtpAccounts(): TransporterEntry[] {
               user: acc.user,
               pass: acc.pass,
             },
+            connectionTimeout: 10000,
+            greetingTimeout: 10000,
+            socketTimeout: 15000,
           });
 
           const name = acc.name || `Sender ${i + 1}`;
@@ -61,7 +91,7 @@ function parseSmtpAccounts(): TransporterEntry[] {
     }
   }
 
-  // 2. Fallback to default single SMTP account if no accounts were added
+  // 3. Fallback to default single SMTP account if no accounts were added
   if (accounts.length === 0) {
     const user = process.env.SMTP_USER || "brennan5@ethereal.email";
     const pass = process.env.SMTP_PASS || "4SHC6jDcy83sKbNVsR";
@@ -78,6 +108,9 @@ function parseSmtpAccounts(): TransporterEntry[] {
         user,
         pass,
       },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
     });
 
     accounts.push({
