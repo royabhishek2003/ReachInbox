@@ -30,8 +30,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   useEffect(() => {
-    // Check for error in URL query (e.g. from OAuth redirect failure)
     const urlParams = new URLSearchParams(window.location.search);
+
+    // Check for session token in URL query (from OAuth redirect)
+    const token = urlParams.get("token");
+    if (token) {
+      localStorage.setItem("mailq_token", token);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    // Check for error in URL query (e.g. from OAuth redirect failure)
     const oauthError = urlParams.get("error");
     if (oauthError) {
       setError(decodeURIComponent(oauthError));
@@ -50,6 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      localStorage.removeItem("mailq_token");
       setUser(null);
     }
   };

@@ -19,12 +19,13 @@ authRouter.get("/google", (_req: Request, res: Response): void => {
   }
 
   const state = crypto.randomBytes(24).toString("hex");
+  const isProduction = process.env.NODE_ENV === "production";
 
   // Store CSRF state in secure short-lived cookie
   res.cookie("mailq_oauth_state", state, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
     maxAge: 10 * 60 * 1000, // 10 minutes
     path: "/",
   });
@@ -38,6 +39,7 @@ authRouter.get("/google", (_req: Request, res: Response): void => {
  */
 authRouter.get("/google/callback", async (req: Request, res: Response): Promise<void> => {
   const { code, state, error } = req.query;
+  const isProduction = process.env.NODE_ENV === "production";
 
   if (error) {
     console.warn("[Auth] Google OAuth returned error:", error);
@@ -53,7 +55,11 @@ authRouter.get("/google/callback", async (req: Request, res: Response): Promise<
   }
 
   // Clear the state cookie
-  res.clearCookie("mailq_oauth_state", { path: "/" });
+  res.clearCookie("mailq_oauth_state", {
+    path: "/",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+  });
 
   if (!code || typeof code !== "string") {
     res.redirect(`${CLIENT_URL}/login?error=Missing+authorization+code`);
@@ -66,13 +72,13 @@ authRouter.get("/google/callback", async (req: Request, res: Response): Promise<
     // Set secure HTTP-only session cookie (7 days)
     res.cookie("mailq_session", sessionToken, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
       maxAge: 7 * 24 * 60 * 60 * 1000,
       path: "/",
     });
 
-    res.redirect(CLIENT_URL);
+    res.redirect(`${CLIENT_URL}?token=${sessionToken}`);
   } catch (err) {
     console.error("[Auth] Google callback failed:", (err as Error).message);
     res.redirect(`${CLIENT_URL}/login?error=${encodeURIComponent((err as Error).message)}`);
@@ -102,7 +108,12 @@ authRouter.get("/me", requireAuth, (req: Request, res: Response): void => {
  * POST /api/v1/auth/logout — End user session and clear cookie
  */
 authRouter.post("/logout", (_req: Request, res: Response): void => {
-  res.clearCookie("mailq_session", { path: "/" });
+  const isProduction = process.env.NODE_ENV === "production";
+  res.clearCookie("mailq_session", {
+    path: "/",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+  });
   res.status(200).json({ message: "Logged out successfully" });
 });
 
