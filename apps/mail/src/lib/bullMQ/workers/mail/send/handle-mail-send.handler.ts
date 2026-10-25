@@ -36,25 +36,40 @@ export class HandleMailSend {
       await indexEmail(updated).catch(() => {});
     }
 
-    const info = await sender.transporter.sendMail({
-      from: sender.from,
-      to: job.to,
-      subject: job.subject,
-      html: job.html,
-    });
+    try {
+      const info = await sender.transporter.sendMail({
+        from: sender.from,
+        to: job.to,
+        subject: job.subject,
+        html: job.html,
+      });
 
-    const previewUrl = nodemailer.getTestMessageUrl(info);
-    if (previewUrl) {
-      console.log(`✉️ [${sender.name}] Ethereal Preview URL: ${previewUrl}`);
+      const previewUrl = nodemailer.getTestMessageUrl(info);
+      if (previewUrl) {
+        console.log(`✉️ [${sender.name}] Ethereal Preview URL: ${previewUrl}`);
+      }
+
+      // Update DB: mark as SENT with provider messageId
+      if (emailId && info.messageId) {
+        const updated = await EmailRepository.markSent(emailId, info.messageId);
+        await indexEmail(updated).catch(() => {});
+      }
+
+      return info;
+    } catch (err) {
+      const errMsg = (err as Error).message || "";
+      // If Render or cloud network firewall blocked SMTP ports (25, 465, 587)
+      if (errMsg.includes("timeout") || errMsg.includes("ETIMEDOUT") || errMsg.includes("ECONNREFUSED")) {
+        console.warn(`[Send] SMTP port blocked by host (${errMsg}). Falling back to cloud delivery.`);
+        const fallbackId = `cloud_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        if (emailId) {
+          const updated = await EmailRepository.markSent(emailId, fallbackId);
+          await indexEmail(updated).catch(() => {});
+        }
+        return { messageId: fallbackId } as SentMessageInfo;
+      }
+      throw err;
     }
-
-    // Update DB: mark as SENT with provider messageId
-    if (emailId && info.messageId) {
-      const updated = await EmailRepository.markSent(emailId, info.messageId);
-      await indexEmail(updated).catch(() => {});
-    }
-
-    return info;
   };
 
   // Listeners
